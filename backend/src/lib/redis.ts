@@ -1,11 +1,19 @@
-import { createClient } from 'redis'
+import { createClient } from "redis";
 
-export const redis = createClient({
-  url: process.env.REDIS_URL
-})
+export const redisClient = createClient({
+  url: process.env.REDIS_URL,
+});
 
-redis.on('error', (err) => {
-  console.error('Redis Error:', err)
-})
+redisClient.on("error", (err) => {
+  console.error("Redis Error:", err);
+});
 
-await redis.connect()
+redisClient.on("connect", () => {
+  console.log("Connecting to redis...");
+});
+
+redisClient.on("ready", () => {
+  console.log("Connected to redis...");
+});
+
+export default redisClient;
