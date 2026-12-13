@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express'
 
 import documentService from '../services/document.service'
+import { getCache } from '../services/redis.services'
 
 async function upload(req: Request, res: Response) {
   try {
