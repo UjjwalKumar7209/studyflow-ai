@@ -4,7 +4,7 @@ import { extractTextFromPdf } from "../utils/pdf-parser";
 import documentContentRepository from "../repositories/document-content.repository";
 import { extractTopics } from "../utils/topic-extractor";
 import topicRepository from "../repositories/topic.repository";
-import { getCache, setCache } from "./redis.services";
+import { deleteCache, getCache, setCache } from "./redis.services";
 
 async function uploadDocument(userId: number, file: Express.Multer.File) {
   const document = await documentRepository.createDocument(
@@ -15,20 +15,29 @@ async function uploadDocument(userId: number, file: Express.Multer.File) {
     file.size,
     file.path,
   );
-
+  const cacheKey = `documents:user:${userId}`;
+  try {
+    await deleteCache(cacheKey);
+  } catch (error) {
+    console.error("Delete cache error:", error);
+  }
   return document;
 }
 
 async function getDocuments(userId: number) {
   const cacheKey = `documents:user:${userId}`;
+  let cachedDocs = null;
   try {
-    const cachedDocs = await getCache(cacheKey);
-    if (cachedDocs !== null) {
-      console.log("Cache hit.");
-      return cachedDocs;
-    }
+    cachedDocs = await getCache(cacheKey);
   } catch (error) {
     console.error("Redis cache read failed:", error);
+  }
+  if (cachedDocs !== null) {
+    if (cachedDocs.userId !== userId) {
+      throw new Error("Unauthorized");
+    }
+    console.log("Cache hit!");
+    return cachedDocs;
   }
   console.log("Cache miss");
   const docs = await documentRepository.findDocumentsByUserId(userId);
@@ -75,6 +84,7 @@ async function getDocument(documentId: number, userId: number) {
 }
 
 async function processDocument(documentId: number, userId: number) {
+  const cacheKey = `document:${documentId}`;
   const document = await documentRepository.findDocumentById(documentId);
 
   if (!document) {
@@ -86,6 +96,11 @@ async function processDocument(documentId: number, userId: number) {
   }
 
   await documentRepository.updateDocumentStatus(documentId, "PROCESSING");
+  try {
+    await deleteCache(cacheKey);
+  } catch (error) {
+    console.error("Delete cache failed:", error);
+  }
   const extractedText = await extractTextFromPdf(document.storagePath);
   await documentContentRepository.createDocumentContent(
     document.id,
@@ -99,16 +114,39 @@ async function processDocument(documentId: number, userId: number) {
     documentId,
     "COMPLETED",
   );
-
+  try {
+    await deleteCache(cacheKey);
+  } catch (error) {
+    console.error("Delete cache failed:", error);
+  }
   return updatedDocument;
 }
 
 async function getContent(documentId: number, userId: number) {
   const document = await getDocument(documentId, userId);
+  const cacheKey = `document:${documentId}:content`;
+  let cachedContent = null;
+  try {
+    cachedContent = await getCache(cacheKey);
+  } catch (error) {
+    console.error("cache get error:", error);
+  }
+  if (cachedContent !== null) {
+    if (cachedContent.documentId == documentId) {
+      console.log("Cache hit!");
+      return cachedContent;
+    }
+  }
+  console.log("Cache miss!");
 
   const content = await documentContentRepository.findDocumentContent(
     document.id,
   );
+  try {
+    await setCache(cacheKey, content, 600);
+  } catch (error) {
+    console.error("Cache set error:", error);
+  }
 
   return content;
 }
@@ -116,7 +154,30 @@ async function getContent(documentId: number, userId: number) {
 async function getTopics(documentId: number, userId: number) {
   await getDocument(documentId, userId);
 
-  return topicRepository.getTopics(documentId);
+  const cacheKey = `document:${documentId}:topics`;
+
+  try {
+    const cachedTopics = await getCache(cacheKey);
+
+    if (cachedTopics !== null) {
+      console.log("Cache hit!");
+      return cachedTopics;
+    }
+  } catch (error) {
+    console.error("Cache read error:", error);
+  }
+
+  console.log("Cache miss!");
+
+  const topics = await topicRepository.getTopics(documentId);
+
+  try {
+    await setCache(cacheKey, topics, 600);
+  } catch (error) {
+    console.error("Cache set error:", error);
+  }
+
+  return topics;
 }
 
 export default {
