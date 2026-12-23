@@ -66,12 +66,13 @@ app.use("/api/v1", chatRoutes);
 
 const PORT = process.env.PORT || 5000;
 
-async function startServer() {
-  try {
-    await redisClient.connect();
-    app.listen(PORT, () => {
-      console.log("Server running on port", PORT);
-    });
-  } catch (error) {}
+function startServer() {
+  redisClient.connect().catch((error) => {
+    console.error("Redis connection failed; starting without cache:", error);
+  });
+
+  app.listen(PORT, () => {
+    console.log("Server running on port", PORT);
+  });
 }
 startServer();

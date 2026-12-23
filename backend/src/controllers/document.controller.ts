@@ -20,7 +20,8 @@ async function upload(req: Request, res: Response) {
       msg: 'Document uploaded',
       document
     })
-  } catch {
+  } catch (error) {
+    console.error('Document upload failed:', error)
     return res.status(500).json({
       msg: 'Upload failed'
     })
