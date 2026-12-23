@@ -32,10 +32,10 @@ async function getDocuments(userId: number) {
   } catch (error) {
     console.error("Redis cache read failed:", error);
   }
-  if (cachedDocs !== null) {
-    if (cachedDocs.userId !== userId) {
-      throw new Error("Unauthorized");
-    }
+  if (
+    Array.isArray(cachedDocs) &&
+    cachedDocs.every((document) => document.userId === userId)
+  ) {
     console.log("Cache hit!");
     return cachedDocs;
   }
