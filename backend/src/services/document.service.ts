@@ -84,7 +84,6 @@ async function getDocument(documentId: number, userId: number) {
 }
 
 async function processDocument(documentId: number, userId: number) {
-  const cacheKey = `document:${documentId}`;
   const document = await documentRepository.findDocumentById(documentId);
 
   if (!document) {
@@ -96,29 +95,42 @@ async function processDocument(documentId: number, userId: number) {
   }
 
   await documentRepository.updateDocumentStatus(documentId, "PROCESSING");
+
   try {
-    await deleteCache(cacheKey);
+    await Promise.all([
+      deleteCache(`document:${documentId}`),
+      deleteCache(`document:${documentId}:content`),
+      deleteCache(`document:${documentId}:topics`),
+    ]);
   } catch (error) {
     console.error("Delete cache failed:", error);
   }
+
   const extractedText = await extractTextFromPdf(document.storagePath);
+
   await documentContentRepository.createDocumentContent(
     document.id,
     extractedText,
   );
-  const topics = await extractTopics(extractedText);
 
+  const topics = await extractTopics(extractedText);
   await topicRepository.createTopics(document.id, topics);
 
   const updatedDocument = await documentRepository.updateDocumentStatus(
     documentId,
     "COMPLETED",
   );
+
   try {
-    await deleteCache(cacheKey);
+    await Promise.all([
+      deleteCache(`document:${documentId}`),
+      deleteCache(`document:${documentId}:content`),
+      deleteCache(`document:${documentId}:topics`),
+    ]);
   } catch (error) {
     console.error("Delete cache failed:", error);
   }
+
   return updatedDocument;
 }
 

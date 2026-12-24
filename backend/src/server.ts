@@ -15,6 +15,7 @@ const app = express();
 
 import cors from "cors";
 import redisClient from "./lib/redis";
+import { flush } from "./services/redis.services";
 
 const allowedOrigins = [
   process.env.FRONTEND_URL,
@@ -47,6 +48,13 @@ app.use(
 
 app.use(cookieParser());
 app.use(express.json());
+app.use((req, res, next) => {
+  res.on("finish", () => {
+    console.log(`Status: ${res.statusCode}`);
+  });
+
+  next();
+});
 
 app.get("/", (req, res) => {
   res.json({
@@ -63,6 +71,12 @@ app.use("/api/v1", analyticsRoutes);
 app.use("/api/v1", weakTopicRoutes);
 app.use("/api/v1", revisionRoutes);
 app.use("/api/v1", chatRoutes);
+app.post("/flush-redis", async (req, res) => {
+  await flush();
+  res.json({
+    msg: "flushed",
+  });
+});
 
 const PORT = process.env.PORT || 5000;
 

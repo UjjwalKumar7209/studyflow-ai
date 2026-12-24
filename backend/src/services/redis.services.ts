@@ -14,3 +14,6 @@ export const deleteCache = async (key: string) => {
   await redisClient.del(key);
 };
 
+export const flush = async () => {
+  await redisClient.flushAll();
+};
